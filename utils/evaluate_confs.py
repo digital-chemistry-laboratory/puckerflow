@@ -230,6 +230,56 @@ def calc_performance_stats(
     return stats
 
 
+def dump_min_distance_vectors(
+    results: Dict[str, Dict[str, Any]],
+    out_path: str,
+    labels: Tuple[str, ...] = (
+        "rmsd_unrelaxed",
+        "rmsd_relaxed",
+        "rmse_unrelaxed",
+        "rmse_relaxed",
+    ),
+) -> None:
+    """
+    Persist, per molecule, the per-conformer nearest-neighbour distances that
+    fully determine coverage at *any* threshold. This is additive instrumentation
+    for the cutoff-sensitivity analysis and does not affect existing outputs.
+
+    For each label (e.g. 'rmsd_relaxed' -> Table 2 / atomic-position RMSD,
+    'rmse_relaxed' -> Table 1 / ring-puckering displacement) we store:
+      - recall_mins:    difference_array.min(axis=1)  (one value per reference conf)
+      - precision_mins: difference_array.min(axis=0)  (one value per generated conf)
+
+    Coverage at threshold t is then, per molecule,
+      coverage_recall(t)    = mean(recall_mins < t)
+      coverage_precision(t) = mean(precision_mins < t)
+    and the reported number is the mean of these per-molecule fractions across
+    molecules (matching `get_stats_and_print`).
+    """
+    per_mol: Dict[str, Dict[str, Any]] = {}
+    for smi, res in results.items():
+        if res.get("n_sample", 0) == 0:
+            continue
+        entry: Dict[str, Any] = {
+            "n_true": int(res["n_true"]),
+            "n_sample": int(res["n_sample"]),
+        }
+        for label in labels:
+            if label not in res:
+                continue
+            arr = np.asarray(res[label], dtype=float)
+            entry[label] = {
+                "recall_mins": arr.min(axis=1).astype(np.float32),
+                "precision_mins": arr.min(axis=0).astype(np.float32),
+            }
+        per_mol[smi] = entry
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    with open(out_path, "wb") as f:
+        pickle.dump({"labels": list(labels), "per_mol": per_mol}, f)
+    LOGGER.info("Dumped min-distance vectors for %d molecules to %s", len(per_mol), out_path)
+
+
 def get_stats_and_print(
     label: str, thresholds: List[float], results: Dict[str, Any]
 ) -> Dict[str, float]:

@@ -1,0 +1,25 @@
+name: puckerflow-mace
+# Environment for the MACE-MH-1 relaxation benchmark (mace_benchmark/).
+# Kept separate from environment.yml: loading the MACE-MH-1 checkpoint with mace-torch 0.3.16
+# requires e3nn 0.4.4, while the PuckerFlow model is trained with a newer e3nn.
+channels:
+  - conda-forge
+dependencies:
+  - python=3.9
+  - numpy=1.26.4
+  - rdkit=2024.03.6
+  - pip
+  - pip:
+      - --extra-index-url https://download.pytorch.org/whl/cu118
+      - torch==2.1.0+cu118
+      - torch_geometric==2.6.1
+      - mace-torch==0.3.16
+      - e3nn==0.4.4
+      - ase==3.26.0
+      - matscipy==1.2.0
+      - torchmetrics==1.8.2
+      - pandas==2.3.1
+      - matplotlib==3.9.4
+      - scipy==1.13.1
+      - pyyaml
+      - tqdm

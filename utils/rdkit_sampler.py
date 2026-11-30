@@ -40,6 +40,58 @@ def get_embedder(method: str):
         raise ValueError(f"Unknown embedding method: {method}.")
 
 
+def _embed_params(kind: str, seed: int):
+    if kind == "etkdg_random_coords":  # robust fallback for BFGS "linearSearch" failures
+        p = AllChem.ETKDGv2()
+        p.useRandomCoords = True
+    else:
+        p = get_embedder(kind)
+    p.randomSeed = seed
+    p.numThreads = 0  # all available cores
+    return p
+
+
+def generate_confs_with_h(smi: str, num_confs: int, method: str, seed: int):
+    """
+    RDKit's recommended workflow: AddHs -> embed -> MMFF (UFF fallback) -> RemoveHs.
+    Conformers are returned heavy-atom only, matching the dataset convention.
+    If embedding with `method` fails, retries with ETKDGv2 and then ETKDGv2 with random
+    coordinates. Returns (unrelaxed, relaxed) lists of heavy-atom mols (empty if every
+    embedding attempt fails).
+    """
+    mol_h, conf_ids = None, []
+    for kind in (method, "etkdg", "etkdg_random_coords"):
+        try:
+            mol_h = Chem.AddHs(Chem.MolFromSmiles(smi))
+            conf_ids = list(AllChem.EmbedMultipleConfs(mol_h, num_confs, _embed_params(kind, seed)))
+            if conf_ids:
+                break
+        except Exception as e:
+            logging.warning("Embedding with %s failed for %s: %s", kind, smi, e)
+            conf_ids = []
+    if not conf_ids:
+        return [], []
+
+    unrelaxed, relaxed = [], []
+    for conf_id in conf_ids:
+        mol_unrelaxed = Chem.Mol(mol_h)
+        mol_unrelaxed.RemoveAllConformers()
+        mol_unrelaxed.AddConformer(mol_h.GetConformer(conf_id), assignId=True)
+        mol_relaxed = Chem.Mol(mol_unrelaxed)
+        try:
+            AllChem.MMFFOptimizeMolecule(mol_relaxed, confId=0)
+        except Exception as e:
+            logging.error("MMFF optimization failed for %s: %s; trying UFF", smi, e)
+            try:
+                AllChem.UFFOptimizeMolecule(mol_relaxed, confId=0)
+            except Exception as e2:
+                logging.error("UFF optimization failed for %s: %s", smi, e2)
+                continue
+        unrelaxed.append(Chem.RemoveHs(mol_unrelaxed))
+        relaxed.append(Chem.RemoveHs(mol_relaxed))
+    return unrelaxed, relaxed
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="RDKit baseline conformer generation")
     parser.add_argument("--config", required=True, help="Path to YAML config file")
@@ -85,11 +137,8 @@ if __name__ == "__main__":
     logging.info("Generating conformers for %d SMILES", len(smiles))
     n_confs = get_confs_per_smiles(config, smiles, all_confs)
 
-    # Get embedding parameters
-    embed_params = get_embedder(config["method"])
-    logging.info(
-        f"Using method={config['method']}"
-    )
+    seed = int(config.get("seed", 42))
+    logging.info(f"Using method={config['method']}, seed={seed}")
 
     sample_confs_dict = dict()
 
@@ -99,51 +148,16 @@ if __name__ == "__main__":
         num_confs = min(50, n_confs[smi])
         if num_confs == 0:
             raise ValueError(f"No conformers to generate for {smi}")
-
-        logging.info(f"Generating {num_confs} conformers for {smi}")
-        sample_confs_dict[smi] = dict()
-        base_mol = Chem.MolFromSmiles(smi)
-        if base_mol is None:
+        if Chem.MolFromSmiles(smi) is None:
             logging.error("Failed to parse SMILES %s", smi)
             continue
 
-        try:
-            conf_ids = list(
-                AllChem.EmbedMultipleConfs(base_mol, num_confs, embed_params)
-            )
-        except Exception as e:
-            logging.error(
-                f"Embedding failed for {smi} with method={config['method']}: {e}; retrying with etkdg"
-            )
-            try:
-                fallback_params = get_embedder("etkdg")
-                conf_ids = list(
-                    AllChem.EmbedMultipleConfs(base_mol, num_confs, fallback_params)
-                )
-            except Exception as e2:
-                raise ValueError(f"Embedding failed for {smi} again: {e2}")
-
-        if not conf_ids:
-            raise ValueError(f"No conformers generated for {smi}")
-
-        for conf_id in conf_ids:
-            mol_unrelaxed = Chem.Mol(base_mol)
-            mol_unrelaxed.RemoveAllConformers()
-            mol_unrelaxed.AddConformer(base_mol.GetConformer(conf_id), assignId=True)
-
-            mol_relaxed = Chem.Mol(mol_unrelaxed)
-            try:
-                AllChem.MMFFOptimizeMolecule(mol_relaxed, confId=0)
-            except Exception as e:
-                logging.error("MMFF optimization failed for %s: %s; trying UFF", smi, e)
-                try:
-                    AllChem.UFFOptimizeMolecule(mol_relaxed, confId=0)
-                except Exception as e2:
-                    logging.error("UFF optimization failed for %s: %s", smi, e2)
-                    continue
-
-            sample_confs_dict[smi].setdefault("mol_unrelaxed", []).append(mol_unrelaxed)
-            sample_confs_dict[smi].setdefault("mol_relaxed", []).append(mol_relaxed)
+        logging.info(f"Generating {num_confs} conformers for {smi}")
+        unrelaxed, relaxed = generate_confs_with_h(smi, num_confs, config["method"], seed)
+        if not unrelaxed:
+            logging.error("All embedding attempts failed for %s; skipping", smi)
+            continue
+        sample_confs_dict[smi] = {"mol_unrelaxed": unrelaxed, "mol_relaxed": relaxed}
 
     # Save generated conformers
     save_dir = Path(config["log_dir"]).parent

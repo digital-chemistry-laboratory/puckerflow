@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+message: "If you use PuckerFlow, please cite the article below."
+title: "PuckerFlow"
+type: software
+license: MIT
+repository-code: "https://github.com/digital-chemistry-laboratory/puckerflow"
+version: 1.0.0
+authors:
+  - family-names: Schaufelberger
+    given-names: Luca
+    orcid: "https://orcid.org/0000-0002-8239-4351"
+  - family-names: Hartgers
+    given-names: Aline
+    orcid: "https://orcid.org/0009-0001-3245-8388"
+  - family-names: Jorner
+    given-names: Kjell
+    orcid: "https://orcid.org/0000-0002-4191-6790"
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.18243479
+    description: "Dataset, pre-trained models and generated conformers (Zenodo, concept DOI)"
+preferred-citation:
+  type: article
+  title: "Generating cyclic conformers with flow matching in Cremer-Pople coordinates"
+  authors:
+    - family-names: Schaufelberger
+      given-names: Luca
+    - family-names: Hartgers
+      given-names: Aline
+    - family-names: Jorner
+      given-names: Kjell
+  journal: "Digital Discovery"
+  year: 2026
+  doi: 10.1039/d6dd00199h
