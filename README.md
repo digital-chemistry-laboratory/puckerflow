@@ -1,6 +1,6 @@
 # PuckerFlow: Flow Matching in Cremer–Pople Coordinates
 
-**[Preprint](https://arxiv.org/pdf/2601.12859)**: _L. Schaufelberger*, A. Hartgers*, and K. Jorner, “Generating cyclic conformers with flow matching in Cremer-Pople coordinates”, arXiv, 2026._
+**[Paper](https://doi.org/10.1039/d6dd00199h)**: _L. Schaufelberger*, A. Hartgers*, and K. Jorner, “Generating cyclic conformers with flow matching in Cremer–Pople coordinates”, Digital Discovery, 2026._ ([Preprint](https://arxiv.org/abs/2601.12859))
 
 
 **PuckerFlow** is a generative model for cyclic molecular conformer generation that operates directly in **Cremer–Pople (CP) puckering coordinates**, a low-dimensional internal coordinate system capturing the essential degrees of freedom of ring systems. By learning a **flow-matching** vector field on this manifold, PuckerFlow can efficiently generate **chemically valid, closed rings by design**, without requiring postprocessing or constraint enforcement. Across diverse ring systems, PuckerFlow achieves state-of-the-art results, outperforming GeoDiff, MCF, and RDKit in both precision and coverage across almost all metrics.
@@ -47,17 +47,21 @@ To get metrics for the other methods evaluated in this work, run:
 ```bash
 python3 eval_comparisons.py --config config/<CONFIG_NAME>.yaml
 ```
-For RDKit, this command generates the conformers, whereas for MCF and GeoDiff it uses samples generated after retraining the models on the puckering data.
+For RDKit, this command generates the conformers, whereas for MCF and GeoDiff it uses samples generated after retraining the models on the puckering data. RDKit baselines are embedded with explicit hydrogens (AddHs → embed → RemoveHs), as in the published article.
+
+## MACE relaxation benchmark
+The coverage tables in the published article compare conformers both as generated and after relaxation with the MACE-MH-1 foundation potential. To reproduce them (CPU-only from the released conformers, or re-running MACE on a GPU), see [mace_benchmark/README.md](mace_benchmark/README.md).
 
 ## Citation
 If you use PuckerFlow in your work, please cite:
 
 ```bibtex
 @article{schaufelberger2026puckerflow,
-title={Generating Cyclic Conformers with Flow Matching in Cremer-Pople Coordinates},
+title={Generating cyclic conformers with flow matching in {Cremer--Pople} coordinates},
 author={Schaufelberger, Luca and Hartgers, Aline and Jorner, Kjell},
-journal={arXiv},
-year={2026}
+journal={Digital Discovery},
+year={2026},
+doi={10.1039/d6dd00199h}
 }
 ```
 ## Data availability
