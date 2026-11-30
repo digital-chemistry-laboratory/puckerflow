@@ -4,7 +4,7 @@ conformers into shards for the MACE relaxation (step 2).
 
 Only needed to redo the MACE relaxation from scratch. To just recompute the tables, import
 the released shards instead:
-    python mace_benchmark/shards_sdf.py import --archive mace_benchmark_conformers.tar.gz
+    python mace_benchmark/shards_sdf.py import   # reads runs/mace_benchmark_conformers/
 
 Reads the pickles that setup_data.sh restores from the Zenodo archives:
   runs/run_{s}/conformers/sample_confs_with_relaxed.pkl            PuckerFlow

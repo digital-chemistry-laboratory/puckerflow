@@ -30,13 +30,15 @@ All commands are run from the repository root. They need `data/dictionaries/` fr
 
 ## A. Recompute the tables from the released conformers (CPU only)
 
-The Zenodo record contains `mace_benchmark_conformers.tar.gz`: the exact conformers scored for
+`runs.tar.gz` on Zenodo contains `runs/mace_benchmark_conformers.tar.gz`: the exact conformers scored for
 the published tables. It holds every method's unrelaxed conformers and their MACE-relaxed counterparts,
 including the relaxed CREST reference, as SDF. A companion `.npz` per SDF holds the full-precision
 coordinates, which the importer restores, so the tables are reproduced exactly.
+`setup_data.sh` extracts it to `runs/mace_benchmark_conformers/`, which the importer reads by default
+(it also accepts the `.tar.gz` via `--archive`).
 
 ```bash
-python mace_benchmark/shards_sdf.py import --archive mace_benchmark_conformers.tar.gz
+python mace_benchmark/shards_sdf.py import          # -> gather/, relaxed/ shards
 python mace_benchmark/compute_coverage_metrics.py   # -> mace_table*.{csv,pkl}
 python mace_benchmark/make_se_table.py              # -> mace_{rmse,rmsd}_sem.{csv,tex}
 python mace_benchmark/unrelaxed_vs_relaxed.py       # -> tables/tab_mace_displacement.tex

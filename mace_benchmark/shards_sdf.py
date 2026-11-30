@@ -7,7 +7,8 @@ The benchmark works on two sets of shards (lists of records
   gather/shard_<t>.pkl   unrelaxed conformers (heavy atoms), every method + CREST ground truth
   relaxed/shard_<t>.pkl  the same conformers after MACE-MH-1 relaxation (with explicit H)
 
-The Zenodo release ships them as ``mace_benchmark_conformers.tar.gz``. Inside the archive,
+The Zenodo release ships them as ``runs/mace_benchmark_conformers.tar.gz`` (inside ``runs.tar.gz``;
+setup_data.sh extracts it to ``runs/mace_benchmark_conformers/``). Inside it,
 ``gather/`` and ``relaxed/`` each hold one SDF per (method, split), with split -1 for the
 ground truth. Every molecule carries the properties smi, idx (and converged, nsteps
 for relaxed). SDF stores coordinates with 4 decimals only, so each SDF has a companion
@@ -16,8 +17,8 @@ restores those, so the recomputed tables match the published ones exactly. With 
 files the coverage tables can be recomputed on CPU only, without re-running MACE.
 
 Usage (from the repository root):
-  python mace_benchmark/shards_sdf.py import --archive mace_benchmark_conformers.tar.gz
-  python mace_benchmark/shards_sdf.py export --archive mace_benchmark_conformers.tar.gz
+  python mace_benchmark/shards_sdf.py import   # reads runs/mace_benchmark_conformers[/.tar.gz]
+  python mace_benchmark/shards_sdf.py export --archive runs/mace_benchmark_conformers.tar.gz
 """
 import argparse
 import glob
@@ -34,6 +35,8 @@ RDLogger.DisableLog("rdApp.*")
 HERE = os.path.dirname(os.path.abspath(__file__))
 STAGES = ("gather", "relaxed")
 NSHARDS = 20
+DEFAULT_DIR = os.path.join("runs", "mace_benchmark_conformers")
+DEFAULT_ARCHIVE = DEFAULT_DIR + ".tar.gz"
 
 
 def _read_shards(folder):
@@ -123,34 +126,52 @@ def _load_sdf(path, method, split):
     return out
 
 
-def import_(archive, base):
+def _import_dir(root, base):
+    for stage in STAGES:
+        recs = []
+        for path in sorted(glob.glob(os.path.join(root, stage, "*.sdf"))):
+            method, split = os.path.basename(path)[:-4].rsplit("_", 1)
+            recs.extend(_load_sdf(path, method, int(split)))
+        if not recs:
+            raise SystemExit(f"no SDF files found in {os.path.join(root, stage)}")
+        out = os.path.join(base, stage)
+        os.makedirs(out, exist_ok=True)
+        shards = [[] for _ in range(NSHARDS)]
+        for j, r in enumerate(recs):
+            shards[j % NSHARDS].append(r)
+        for t_, sh in enumerate(shards):
+            with open(os.path.join(out, f"shard_{t_}.pkl"), "wb") as fh:
+                pickle.dump(sh, fh)
+        print(f"{stage}: {len(recs)} conformers -> {NSHARDS} shards in {out}")
+
+
+def import_(source, base):
+    """`source` is the extracted mace_benchmark_conformers/ directory or its .tar.gz."""
+    if source is None:
+        source = next((p for p in (DEFAULT_DIR, DEFAULT_ARCHIVE) if os.path.exists(p)), None)
+        if source is None:
+            raise SystemExit(f"neither {DEFAULT_DIR}/ nor {DEFAULT_ARCHIVE} found; "
+                             "extract runs.tar.gz from Zenodo into the repository root")
+    if os.path.isdir(source):
+        return _import_dir(source, base)
     with tempfile.TemporaryDirectory() as td:
-        with tarfile.open(archive) as t:
+        with tarfile.open(source) as t:
             t.extractall(td, filter="data") if hasattr(tarfile, "data_filter") else t.extractall(td)
-        root = os.path.join(td, "mace_benchmark_conformers")
-        for stage in STAGES:
-            recs = []
-            for path in sorted(glob.glob(os.path.join(root, stage, "*.sdf"))):
-                method, split = os.path.basename(path)[:-4].rsplit("_", 1)
-                recs.extend(_load_sdf(path, method, int(split)))
-            out = os.path.join(base, stage)
-            os.makedirs(out, exist_ok=True)
-            shards = [[] for _ in range(NSHARDS)]
-            for j, r in enumerate(recs):
-                shards[j % NSHARDS].append(r)
-            for t_, sh in enumerate(shards):
-                with open(os.path.join(out, f"shard_{t_}.pkl"), "wb") as fh:
-                    pickle.dump(sh, fh)
-            print(f"{stage}: {len(recs)} conformers -> {NSHARDS} shards in {out}")
+        _import_dir(os.path.join(td, "mace_benchmark_conformers"), base)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("action", choices=["export", "import"])
-    ap.add_argument("--archive", default="mace_benchmark_conformers.tar.gz")
+    ap.add_argument("--archive", default=None,
+                    help="import: extracted directory or .tar.gz (default: runs/mace_benchmark_conformers[.tar.gz]); "
+                         "export: output .tar.gz (default: runs/mace_benchmark_conformers.tar.gz)")
     ap.add_argument("--base", default=HERE, help="directory holding gather/ and relaxed/")
     a = ap.parse_args()
-    (export if a.action == "export" else import_)(a.archive, a.base)
+    if a.action == "export":
+        export(a.archive or DEFAULT_ARCHIVE, a.base)
+    else:
+        import_(a.archive, a.base)
 
 
 if __name__ == "__main__":
